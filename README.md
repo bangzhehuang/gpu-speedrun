@@ -2,11 +2,21 @@
 
 English · [简体中文](README.zh-CN.md)
 
-**A coding-agent skill for making GPU workloads faster without quietly changing the task.**
+**Keep the GPU busy while the agent thinks.**
 
-Give the agent a training command, a quality target and a compute budget. It identifies where time is going, builds a small benchmark for each promising change, then checks whether the improvements survive a full run.
+When a kernel is cheap to benchmark, the slowest part of tuning it is often the wait between experiments. The agent reads a timing, picks a tile size, edits the kernel and launches it again. Every candidate pays for another round of reasoning.
 
-The division of work matters: **the agent proposes new approaches; code handles the thousands of small decisions** about which variants to build, reject, time and combine. This repository contains the instructions and playbook. The agent builds on your project's code and tests; there is no bundled training framework.
+GPU Speedrun is a skill that teaches a coding agent to **write the experiment loop instead of being the experiment loop**.
+
+## One idea, many experiments
+
+Suppose a projection spends too much time copying its inputs. The interesting question is whether the next kernel can read the original layout directly. Choosing the best tile size for that layout is a job for the machine.
+
+1. **The agent defines a family of implementations.** It describes what can vary, writes a reference check and builds a small generator for this workload.
+2. **The runner explores the family.** It generates legal variants, checks outputs and gradients, times survivors and mutates promising candidates. Meanwhile the agent can work on the next hypothesis.
+3. **The full workload decides.** Combine promising changes, measure them together and profile again. A faster projection might just move the copy into its consumer.
+
+The same idea scales from a single reduction tree to an entire training step: search locally where variants are cheap, jointly where decisions interact, and return to the agent when the next gain needs a new idea.
 
 ## Case study: nanoGPT
 
@@ -17,9 +27,7 @@ In [modded-nanogpt PR #422](https://github.com/KellerJordan/modded-nanogpt/pull/
 | [#416](https://github.com/KellerJordan/modded-nanogpt/pull/416) | 29.397 s | 3.2760 | 34,310 MiB |
 | [#422](https://github.com/KellerJordan/modded-nanogpt/pull/422) | **27.816 s** | 3.2773 | 35,692 MiB |
 
-**What the numbers support:** 5.38% less elapsed time in this comparison, at the cost of 1,382 MiB more peak allocation. Both runs came in below the 3.28 CE target. Floating-point reductions were not bitwise identical.
-
-**What they don't support:** the [original logs](https://github.com/bangzhehuang/modded-nanogpt/tree/3fd4aaccb08bc6885a818c0e3f23faf2df82f634/records/track_1_short/2026-12-13_H100Kernels) contain one unseeded run per version. They don't establish average performance, equal quality, or the contribution of each individual kernel.
+In the [original comparison](https://github.com/bangzhehuang/modded-nanogpt/tree/3fd4aaccb08bc6885a818c0e3f23faf2df82f634/records/track_1_short/2026-12-13_H100Kernels) (one run per version), #422 took **5.38% less time** and used 1,382 MiB more peak memory. Both runs finished below the 3.28 CE target.
 
 ## Try it
 
@@ -29,22 +37,13 @@ For a local Codex installation, clone the skill into a **new** directory:
 git clone https://github.com/bangzhehuang/gpu-speedrun.git "${CODEX_HOME:-$HOME/.codex}/skills/gpu-speedrun"
 ```
 
-Start a new session in your project. For a first pass, ask for a plan before allocating GPUs:
+Start a new session in your project. Give the agent a workload and a budget:
 
 ```text
-Use $gpu-speedrun to inspect my training entry point and benchmark.
-Keep the model, data order, optimizer, steps and validation fixed.
-Identify the biggest likely bottlenecks and propose one cheap test for each.
-Do not launch jobs yet.
-```
-
-For a bounded experiment, replace the example limits with your own:
-
-```text
-Use $gpu-speedrun on GPU 0 for at most 30 minutes, including compilation.
-Check outputs and gradients against the reference before timing variants.
-Reserve time for a full comparison. If it won't fit, label results as probes.
-Keep all results local and stop when the budget expires.
+Use $gpu-speedrun to speed up this training run. You have GPU 0 for 30 minutes.
+Keep the training recipe fixed. Profile the baseline, then build a runner
+that can test batches of changes on its own. While it runs, prepare the next
+direction. Save time to compare the best combination against the original.
 ```
 
 ## How it works

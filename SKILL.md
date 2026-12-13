@@ -5,6 +5,27 @@ description: Design task-specific GPU kernel DSLs and automate GPU infrastructur
 
 # GPU Speedrun
 
+## Take the agent out of the inner loop
+
+When a probe costs less than a reasoning turn, choosing one candidate per
+turn serializes the most expensive part of the process. Spend each turn on a
+new family of implementations or a better experiment, not the next tile size.
+
+1. Express one hypothesis as a small program: a generator of legal variants,
+   a reference check, and a measurement that can reject the hypothesis.
+2. Start a batch as soon as the control works. Let code rank, mutate and
+   promote variants without waiting for a conversation turn. While it runs,
+   prepare the next independent family or improve the measurement.
+3. Return to the agent for decisions that change the search space. When a
+   family plateaus, try removing a whole operation, changing what backward
+   saves, or moving work across an operator boundary. Test interactions in
+   the actual workload.
+
+Watch the gaps between batches. If workers wait for proposals, generate more
+work ahead. If they wait for builds, group compatible shapes and reuse builds.
+If measurements are plentiful but full runs stay flat, improve the proxy or
+change direction. The objective is verified time saved per hour of iteration.
+
 ## Choose the scope
 
 - **One operator or region:** use the design process below. A small typed
@@ -17,14 +38,8 @@ description: Design task-specific GPU kernel DSLs and automate GPU infrastructur
   a noisy proxy, and a bottleneck that moved. Change direction based on the
   evidence, not just the number of trials.
 
-The agent owns the contract, hypotheses, new transformation families and
-exceptions. Put repetitive choices in code: generate, validate, measure,
-deduplicate, rank, mutate, promote and resume. A successful search makes
-progress between agent decisions. Prefer existing project harnesses.
-
-Keep bitwise-exact, tolerance-checked, and algorithm-changing work separate.
-Do not infer permission to change the recipe, spend unbounded compute, or
-publish results. A fast timing artifact is not a quality-verified model.
+Reuse the project's harness. Track exact, numerically equivalent and algorithmic
+changes separately, within the agreed workload and compute budget.
 
 ## Operator design process
 
