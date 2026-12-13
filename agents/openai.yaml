@@ -1,0 +1,4 @@
+interface:
+  display_name: "GPU Speedrun"
+  short_description: "Optimize GPU kernels and end-to-end training time"
+  default_prompt: "Use $gpu-speedrun to profile this workload, automate candidate selection and verify end-to-end gains."
